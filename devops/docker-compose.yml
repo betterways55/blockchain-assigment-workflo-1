@@ -1,0 +1,50 @@
+# Betterways55: worklo assignment docker setup da
+services:
+  hardhat:
+    build:
+      context: ..
+      dockerfile: devops/hardhat.Dockerfile
+    ports:
+      - "8545:8545"
+    volumes:
+      - ../contracts:/app/contracts
+      - ../scripts:/app/scripts
+      - ../hardhat.config.js:/app/hardhat.config.js
+      - ../devops:/app/devops
+
+  app:
+    build:
+      context: ..
+      dockerfile: devops/app.Dockerfile
+    ports:
+      - "3000:3000"
+    volumes:
+      - ..:/app
+      # Betterways55: don't let host node_modules override container one da
+      - /app/node_modules
+    environment:
+      - NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL:-}
+      - NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY:-}
+      - HARDHAT_RPC_URL=http://hardhat:8545
+      - HARDHAT_PRIVATE_KEY=${HARDHAT_PRIVATE_KEY:-0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80}
+    depends_on:
+      - hardhat
+
+  test:
+    build:
+      context: ..
+      dockerfile: devops/test.Dockerfile
+    volumes:
+      - ..:/app
+      - /app/node_modules
+    environment:
+      - NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL:-}
+      - NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY:-}
+      - HARDHAT_RPC_URL=http://hardhat:8545
+      - HARDHAT_PRIVATE_KEY=${HARDHAT_PRIVATE_KEY:-0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80}
+    depends_on:
+      - hardhat
+    profiles:
+      - test
