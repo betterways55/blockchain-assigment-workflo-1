@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ArrowLeft, Calendar, Clock, Users, FolderOpen } from 'lucide-react';
+import { ArrowLeft, Calendar, Clock, Users, FolderOpen, Gift } from 'lucide-react';
 import { format } from 'date-fns';
 
 interface Project {
@@ -32,7 +32,8 @@ interface Task {
   priority: string;
   due_date: string | null;
   assigned_to: string | null;
-  user_profiles?: { name: string } | null;
+  reward_tx_hash: string | null;
+  user_profiles?: { id: string; name: string } | null;
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -58,6 +59,7 @@ export default function ProjectDetailPage() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [rewarding, setRewarding] = useState<string | null>(null);
 
   useEffect(() => {
     if (!projectId) return;
@@ -79,7 +81,7 @@ export default function ProjectDetailPage() {
         const { data: taskData } = await supabase
           .from('tasks')
           .select(
-            'id, name, status, priority, due_date, assigned_to, user_profiles:assigned_to(name)',
+            'id, name, status, priority, due_date, assigned_to, reward_tx_hash, user_profiles:assigned_to(id, name)',
           )
           .eq('project_id', projectId)
           .order('created_at', { ascending: false });
@@ -94,6 +96,28 @@ export default function ProjectDetailPage() {
     };
     load();
   }, [projectId]);
+
+  const handleReward = async (taskId: string) => {
+    setRewarding(taskId);
+    try {
+      const { apiFetch } = await import('@/lib/api-config');
+      const res = await apiFetch(`/api/tasks/${taskId}/reward`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || 'Reward failed');
+      } else {
+        // Betterways55: update local state with the tx hash da
+        setTasks((prev) =>
+          prev.map((t) => (t.id === taskId ? { ...t, reward_tx_hash: data.txHash } : t))
+        );
+        alert(`Reward claimed! TX: ${data.txHash.slice(0, 20)}...`);
+      }
+    } catch {
+      alert('Failed to claim reward');
+    } finally {
+      setRewarding(null);
+    }
+  };
 
   if (loading) {
     return (
@@ -226,6 +250,25 @@ export default function ProjectDetailPage() {
                       <Badge className={PRIORITY_COLORS[task.priority] || ''} variant="outline">
                         {task.priority}
                       </Badge>
+                      {/* Betterways55: completed task ku reward button da */}
+                      {(task.status === 'complete' || task.status === 'done') && (
+                        task.reward_tx_hash ? (
+                          <Badge className="bg-purple-100 text-purple-700" variant="outline">
+                            Reward: {task.reward_tx_hash.slice(0, 10)}...
+                          </Badge>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="gap-1 text-purple-600"
+                            disabled={rewarding === task.id}
+                            onClick={() => handleReward(task.id)}
+                          >
+                            <Gift className="h-3.5 w-3.5" />
+                            {rewarding === task.id ? 'Claiming...' : 'Claim Reward'}
+                          </Button>
+                        )
+                      )}
                     </div>
                   </div>
                 ))}

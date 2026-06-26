@@ -366,6 +366,9 @@ CREATE TABLE IF NOT EXISTS tasks (
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Betterways55: reward tx hash column for ERC-20 task rewards
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS reward_tx_hash TEXT;
+
 CREATE TRIGGER trg_tasks_updated_at
   BEFORE UPDATE ON tasks
   FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
