@@ -1,5 +1,5 @@
  function _optionalChain(ops) { let lastAccessLHS = undefined; let value = ops[0]; let i = 1; while (i < ops.length) { const op = ops[i]; const fn = ops[i + 1]; i += 2; if ((op === 'optionalAccess' || op === 'optionalCall') && value == null) { return undefined; } if (op === 'access' || op === 'optionalAccess') { lastAccessLHS = value; value = fn(value); } else if (op === 'call' || op === 'optionalCall') { value = fn((...args) => value.call(lastAccessLHS, ...args)); lastAccessLHS = undefined; } } return value; }const { NextRequest, NextResponse } = require('next/server');
-const { createApiSupabaseClient } = require('@/lib/supabase-server');
+const { createApiSupabaseClient, createAdminSupabaseClient } = require('@/lib/supabase-server');
 const { userHasProjectAccess } = require('@/lib/rbac');
 const { UpdateTaskData } = require('@/lib/task-service-db');
 const { checkDemoModeForDestructiveAction } = require('@/lib/api-demo-guard');
@@ -34,8 +34,9 @@ const updateTaskSchema = z
 async function getTaskProject(
   supabase,
   taskId,
+  adminClient,
 ) {
-  const { data: task } = await admin
+  const { data: task } = await (adminClient || supabase)
     .from('tasks')
     .select('project_id, projects!inner(status)')
     .eq('id', taskId)
@@ -66,6 +67,11 @@ async function PUT(
     const supabase = createApiSupabaseClient(request);
     if (!supabase) {
       return NextResponse.json({ error: 'Database connection failed' }, { status: 500 });
+    }
+
+    const admin = createAdminSupabaseClient();
+    if (!admin) {
+      return NextResponse.json({ error: 'Admin database connection failed' }, { status: 500 });
     }
 
     const {
@@ -100,7 +106,7 @@ async function PUT(
     }
 
     // Get the task's project to check access
-    const taskProject = await getTaskProject(supabase, taskId);
+    const taskProject = await getTaskProject(supabase, taskId, admin);
     if (!taskProject) {
       return NextResponse.json({ error: 'Task not found' }, { status: 404 });
     }
@@ -160,10 +166,10 @@ async function PUT(
       }),
       ...(body.assigned_to !== undefined && { assigned_to: body.assigned_to }),
     };
+    const { id: _id, ...fieldsToUpdate } = updateData;
 
-    // Use authenticated supabase client directly (not taskServiceDB which uses browser client)
-    const { id, ...fieldsToUpdate } = updateData;
-    const { data: task, error: updateError } = await admin
+    // Use authenticated supabase client for reads, admin only for writes
+    const { data: task, error: updateError } = await (supabase || admin)
       .from('tasks')
       .update({ ...fieldsToUpdate, updated_at: new Date().toISOString() })
       .eq('id', taskId)
@@ -217,6 +223,11 @@ async function PATCH(
       return NextResponse.json({ error: 'Database connection failed' }, { status: 500 });
     }
 
+    const admin = createAdminSupabaseClient();
+    if (!admin) {
+      return NextResponse.json({ error: 'Admin database connection failed' }, { status: 500 });
+    }
+
     const {
       data: { user },
     } = await admin.auth.getUser();
@@ -249,7 +260,7 @@ async function PATCH(
     }
 
     // Get the task's project to check access
-    const taskProject = await getTaskProject(supabase, taskId);
+    const taskProject = await getTaskProject(supabase, taskId, admin);
     if (!taskProject) {
       return NextResponse.json({ error: 'Task not found' }, { status: 404 });
     }
@@ -308,7 +319,7 @@ async function PATCH(
       return NextResponse.json({ error: 'No fields to update' }, { status: 400 });
     }
 
-    // Update the task directly with Supabase
+    // Use authenticated supabase for reads, admin for writes
     const { data: task, error: updateError } = await admin
       .from('tasks')
       .update(updateFields)
@@ -393,6 +404,11 @@ async function DELETE(
       return NextResponse.json({ error: 'Database connection failed' }, { status: 500 });
     }
 
+    const admin = createAdminSupabaseClient();
+    if (!admin) {
+      return NextResponse.json({ error: 'Admin database connection failed' }, { status: 500 });
+    }
+
     const {
       data: { user },
     } = await admin.auth.getUser();
@@ -425,7 +441,7 @@ async function DELETE(
     }
 
     // Get the task's project to check access
-    const taskProject = await getTaskProject(supabase, taskId);
+    const taskProject = await getTaskProject(supabase, taskId, admin);
     if (!taskProject) {
       return NextResponse.json({ error: 'Task not found' }, { status: 404 });
     }
