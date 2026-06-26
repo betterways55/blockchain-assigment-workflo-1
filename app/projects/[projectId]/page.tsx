@@ -323,7 +323,7 @@ export default function ProjectDetailPage() {
               <div>
                 <p className="text-muted-foreground text-xs">Eligible</p>
                 <p className="text-lg font-bold">
-                  {tasks.filter(t => t.status === 'complete' || t.status === 'done').length}
+                  {tasks.filter(t => (t.status === 'complete' || t.status === 'done') && !t.reward_tx_hash).length}
                 </p>
               </div>
             </div>
