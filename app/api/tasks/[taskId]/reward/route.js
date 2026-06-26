@@ -53,7 +53,7 @@ export async function POST(request, { params }) {
       return NextResponse.json({ error: 'Admin database connection failed' }, { status: 500 });
     }
 
-    const { data: { user } } = await admin.auth.getUser();
+    const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

@@ -7,6 +7,10 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm install
 
+# Betterways55: copy pre-downloaded solc binary into hardhat cache da
+RUN mkdir -p /root/.cache/hardhat-nodejs/compilers/linux-amd64
+COPY devops/solc-cache/compilers/linux-amd64/ /root/.cache/hardhat-nodejs/compilers/linux-amd64/
+
 # Betterways55: contracts and config for pre-compile da
 COPY contracts/ contracts/
 COPY hardhat.config.js scripts/ ./

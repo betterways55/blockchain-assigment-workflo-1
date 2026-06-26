@@ -242,3 +242,18 @@ export async function getUserProfileFromRequest(
     user_roles: userRoles || [],
   };
 }
+
+/**
+ * Get authenticated user from a NextRequest (for route.js API routes)
+ */
+export async function getUserFromRequest(request: NextRequest) {
+  try {
+    const supabase = createApiSupabaseClient(request);
+    if (!supabase) return null;
+    const { data: { user }, error } = await supabase.auth.getUser();
+    if (error || !user) return null;
+    return { id: user.id, email: user.email, ...user.user_metadata } as any;
+  } catch {
+    return null;
+  }
+}

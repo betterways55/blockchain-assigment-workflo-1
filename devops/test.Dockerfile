@@ -13,7 +13,11 @@ RUN npx playwright install chromium --with-deps 2>/dev/null || true
 # Betterways55: app source copy pannu da
 COPY . .
 
-# Betterways55: pre-compile contracts during build so compiler is cached da
+# Betterways55: copy pre-downloaded solc binary into hardhat cache da
+RUN mkdir -p /root/.cache/hardhat-nodejs/compilers/linux-amd64
+COPY devops/solc-cache/compilers/linux-amd64/ /root/.cache/hardhat-nodejs/compilers/linux-amd64/
+
+# Betterways55: pre-compile contracts using cached binary da
 RUN npx hardhat compile 2>&1
 
 # Betterways55: wrap commands to use --no-compile since artifacts are pre-built da

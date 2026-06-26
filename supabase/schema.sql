@@ -80,6 +80,7 @@ CREATE TABLE IF NOT EXISTS user_profiles (
   client_contact_name     TEXT,
   client_company_position TEXT,
   workload_sentiment      TEXT CHECK (workload_sentiment IN ('comfortable','stretched','overwhelmed')),
+  has_completed_onboarding BOOLEAN NOT NULL DEFAULT FALSE,
   created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -355,13 +356,16 @@ CREATE TABLE IF NOT EXISTS tasks (
   name            TEXT NOT NULL,
   description     TEXT,
   status          TEXT NOT NULL DEFAULT 'todo'
-                    CHECK (status IN ('todo','in_progress','done','complete')),
+                    CHECK (status IN ('backlog','todo','in_progress','review','done','complete','blocked')),
   priority        TEXT CHECK (priority IN ('low','medium','high','urgent')),
   assigned_to     UUID REFERENCES user_profiles(id) ON DELETE SET NULL,
   created_by      UUID REFERENCES user_profiles(id) ON DELETE SET NULL,
+  start_date      DATE,
   due_date        DATE,
   estimated_hours NUMERIC(10,2),
+  actual_hours    NUMERIC(10,2),
   remaining_hours NUMERIC(10,2),
+  display_order   INTEGER,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -806,6 +810,8 @@ CREATE TABLE IF NOT EXISTS onboarding_state (
   user_id          UUID NOT NULL UNIQUE REFERENCES user_profiles(id) ON DELETE CASCADE,
   current_step     TEXT NOT NULL DEFAULT 'welcome',
   completed_steps  TEXT[] NOT NULL DEFAULT '{}',
+  tutorial_completed BOOLEAN NOT NULL DEFAULT FALSE,
+  tutorial_step     INTEGER NOT NULL DEFAULT 0,
   created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -947,18 +953,54 @@ CREATE OR REPLACE TRIGGER on_auth_user_created
 -- SEED: SYSTEM ROLES
 -- These are the built-in roles that cannot be edited or deleted.
 -- =============================================================
-INSERT INTO roles (name, description, is_system_role, hierarchy_level, permissions)
+INSERT INTO roles (id, name, description, is_system_role, hierarchy_level, permissions)
 VALUES
   (
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
     'Superadmin',
     'Full system access. Bypasses all permission checks.',
     TRUE, 100,
     '{}'::jsonb
   ),
   (
+    'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
     'Client',
     'External client user. Access limited to their account projects.',
     TRUE, 0,
     '{"view_projects": true}'::jsonb
   )
 ON CONFLICT DO NOTHING;
+
+-- =============================================================
+-- SEED: DEMO USERS (auth.users + user_profiles + user_roles)
+-- Password for all: Test1234!
+-- =============================================================
+
+-- Helper: create auth user and return the ID
+-- Run outside SQL Editor via scripts/create-seed-users.ts
+-- Or use Supabase Dashboard → Authentication → Add User
+
+-- Seed demo user_profiles (created via trigger on auth.users signup)
+-- These IDs match the ones created by scripts/create-seed-users.ts
+INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, raw_user_meta_data, created_at, updated_at)
+VALUES
+  ('b4182587-8f50-4ece-948d-ae0b4de54ea1', 'superadmin@test.local', crypt('Test1234!', gen_salt('bf')), NOW(), '{"name":"Super Admin"}', NOW(), NOW()),
+  ('e6f582ef-20bc-4cf0-9e83-4b1d0f257b8b', 'exec@test.local', crypt('Test1234!', gen_salt('bf')), NOW(), '{"name":"Executive Director"}', NOW(), NOW()),
+  ('c423d0b7-d5ae-423e-90c7-7297fc13c098', 'manager@test.local', crypt('Test1234!', gen_salt('bf')), NOW(), '{"name":"Manager"}', NOW(), NOW()),
+  ('d243f210-db42-4aff-bdfd-b301bc233441', 'pm@test.local', crypt('Test1234!', gen_salt('bf')), NOW(), '{"name":"Project Manager"}', NOW(), NOW()),
+  ('1892e549-8123-4053-95ad-f147345b09f4', 'admin@test.local', crypt('Test1234!', gen_salt('bf')), NOW(), '{"name":"Admin"}', NOW(), NOW()),
+  ('fc8d5e94-bc5e-4e3e-b398-18beb74b24a7', 'designer@test.local', crypt('Test1234!', gen_salt('bf')), NOW(), '{"name":"Designer"}', NOW(), NOW()),
+  ('9edfbecc-0b10-46ca-9997-e685e1feb5d8', 'dev@test.local', crypt('Test1234!', gen_salt('bf')), NOW(), '{"name":"Developer"}', NOW(), NOW()),
+  ('6faabfaa-cad0-4bc6-b09f-1cb440c282a8', 'contributor@test.local', crypt('Test1234!', gen_salt('bf')), NOW(), '{"name":"Contributor"}', NOW(), NOW()),
+  ('429e6792-92da-4f98-9fe1-940cd24a4d5d', 'client@test.local', crypt('Test1234!', gen_salt('bf')), NOW(), '{"name":"Client User"}', NOW(), NOW())
+ON CONFLICT (id) DO NOTHING;
+
+-- Assign Superadmin role to superadmin user
+INSERT INTO user_roles (user_id, role_id, assigned_by)
+SELECT 'b4182587-8f50-4ece-948d-ae0b4de54ea1', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'b4182587-8f50-4ece-948d-ae0b4de54ea1'
+WHERE NOT EXISTS (SELECT 1 FROM user_roles WHERE user_id = 'b4182587-8f50-4ece-948d-ae0b4de54ea1' AND role_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+
+-- Assign Client role to client user
+INSERT INTO user_roles (user_id, role_id, assigned_by)
+SELECT '429e6792-92da-4f98-9fe1-940cd24a4d5d', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'b4182587-8f50-4ece-948d-ae0b4de54ea1'
+WHERE NOT EXISTS (SELECT 1 FROM user_roles WHERE user_id = '429e6792-92da-4f98-9fe1-940cd24a4d5d' AND role_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');

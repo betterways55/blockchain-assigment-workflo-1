@@ -10,7 +10,7 @@ const updateTaskSchema = z
   .object({
     name: z.string().min(1, 'Task name is required').max(500).optional(),
     description: z.string().max(5000).optional().nullable(),
-    status: z.enum(['backlog', 'todo', 'in_progress', 'review', 'done', 'blocked']).optional(),
+    status: z.enum(['backlog', 'todo', 'in_progress', 'review', 'done', 'complete', 'blocked']).optional(),
     priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),
     start_date: z.string().optional().nullable(),
     due_date: z.string().optional().nullable(),
@@ -76,7 +76,7 @@ async function PUT(
 
     const {
       data: { user },
-    } = await admin.auth.getUser();
+    } = await supabase.auth.getUser();
 
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -230,7 +230,7 @@ async function PATCH(
 
     const {
       data: { user },
-    } = await admin.auth.getUser();
+    } = await supabase.auth.getUser();
 
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -411,7 +411,7 @@ async function DELETE(
 
     const {
       data: { user },
-    } = await admin.auth.getUser();
+    } = await supabase.auth.getUser();
 
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
